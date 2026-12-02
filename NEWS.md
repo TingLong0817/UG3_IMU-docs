@@ -3,6 +3,36 @@
 Notable changes to the toolbox, newest first. Maintained by hand alongside the repository — not a
 live feed of the GitHub history.
 
+## 2026-12-02 — `.cwa` keeps its absolute recording time; per-file load progress; real device fs used throughout
+
+Three related changes to the `.cwa` (raw Axivity binary) path, aimed at multi-day continuous free-living
+recordings (previously only tested on session-length at-home data):
+
+- `preprocessing.imu_preprocessing.read_cwa_raw` no longer zeroes the timestamp array to seconds-from-0 —
+  it keeps the absolute unix-epoch time `skdh.io.ReadCwa` returns, so a `.cwa`'s true recording-start time
+  is no longer discarded. `preprocess_cwa_for_mobgap` attaches the file's real device fs and this absolute
+  start time as DataFrame `.attrs` (`actual_fs`, `abs_start_time`), so a caller can recover them without
+  re-reading the binary file.
+- `pipelines.dataset_generation.build_dataset_from_file_list` now prefers a `.cwa` file's own actual device
+  fs (via those attrs) over the nominal `sampling_rate_hz` passed in, and stores the absolute start time in
+  each trial's `recording_metadata`. A new `mobilised_wb.add_abs_timestamps` helper — called from both
+  `pipeline_factory.run_pipeline_on_dataset` (MobGap) and `unified_engine._run_skdh_gait` (SKDH) right
+  before each CSV write — adds `start_timestamp`/`end_timestamp`/`ic_timestamp` wall-clock columns to the
+  GS/IC/stride/wb/turn tables whenever that absolute time is available. CSV/NPZ input (no absolute time
+  reference) is unaffected — the new columns are simply never added there.
+- `build_dataset_from_file_list` now logs a line before/after loading each file (`"Loading {name} …"` /
+  `"✓ loaded {name} in {s}s (...)"`) — a single large `.cwa` could previously take minutes to read with zero
+  log output, indistinguishable from a hang in the GUI's log panel.
+
+Also documented in [pipelines/README.md](src/ug3imu/pipelines/README.md) exactly what `stride.csv` does and
+doesn't contain (only strides that passed stride selection + WB assembly + the first/last-stride trim —
+not a raw/complete per-stride list; excluded-row counts, not the rows themselves, land in the QC summary).
+
+Separately: `GsdAdaptiveIonescu` (MobGap's GSD algorithm) was found to blow up to 14+ GB RAM and effectively
+hang (not actually computing — near-0% CPU, thrashing) when run on a real continuous multi-day `.cwa`
+(~70M samples); SKDH's own GSD (`PredictGaitLumbarLgbm`) handles the same file quickly. No code change for
+this yet — for now, pick GSD Engine "SKDH (LGBM)" for multi-day continuous recordings.
+
 ## 2026-11-05 — QC summary gets a final zero-WB / failed-trial tally; one bad trial no longer aborts a batch
 
 Two related fixes to `qc_summary_{algorithm}.txt` (written by both `unified_engine._run_skdh_gait` and

@@ -205,6 +205,17 @@ Both engines pool strides across all GSD windows and let `WbAssembly`'s own brea
 boundaries (rather than treating a GSD window as one WB), so a Lab trial with a >3 s pause can legitimately
 split into more than one WB.
 
+**What `stride.csv` actually contains** — every row has already passed all three steps above: stride
+selection, WB assembly, and the first/last-stride trim. It is *not* a raw/complete list of every stride
+either gait engine detected. Concretely, a detected stride is missing from `stride.csv` if it:
+- failed stride selection (duration outside 0.2–3.0 s, or length < 0.15 m),
+- belonged to a GSD window that `WbAssembly` never turned into a WB (too few strides, or broken up by the
+  max-break rule), or
+- was the first or last stride of an otherwise-valid WB (trimmed per the Mobilise-D standard above).
+The *counts* of the first two exclusions are reported in `qc/qc_summary_*.txt` (`rule_counts` /
+`n_dur_removed` / `n_len_removed`), but the excluded stride rows themselves are not written anywhere —
+there is currently no output file with the raw, pre-filter per-stride list.
+
 **Mocap reference, same standard** — `mocap_stride_df_to_wb_df()` / `mocap_txt_to_wb_df_mobgap()` run a
 V3D stride list (`mocap.mocap_txt_to_stride_df`) through this identical selection → assembly → trim
 pipeline, so a mocap reference WB is built exactly like an IMU algorithm's WB instead of V3D's own
@@ -368,7 +379,7 @@ add a new DMO metric.
 ```
 {OutputRoot}/{SubjectID}/{Device}/
 ├── IC/          *.csv                        # Initial contacts (absolute IMU frame index)
-├── stride/      *_stride.csv                 # Per-stride parameters
+├── stride/      *_stride.csv                 # Filtered+WB-assembled+trimmed strides only — see below
 ├── wb/          *_wb.csv                     # Per walking-bout summary
 ├── turn/        *_turn.csv                   # Detected turns (MobGap only)
 ├── plot/        *_ic.png                     # Acc-norm + WB panels, mocap (green) vs IMU (red) ICs
@@ -383,7 +394,7 @@ add a new DMO metric.
 {OutputRoot}/{SubjectID}/{Device}/
 ├── GS/       *_GS.csv            # Detected gait sequences
 ├── IC/       *.csv               # Raw initial contacts (MobGap + SKDH)
-├── stride/   *_stride.csv        # Quality-filtered per-stride parameters
+├── stride/   *_stride.csv        # Filtered+WB-assembled+trimmed strides only — see "Stride selection & walking-bout assembly" below
 ├── wb/       *_wb.csv
 ├── turn/     *_turn.csv          # MobGap only
 ├── dmo/      *_dmo.csv           # When DMO enabled
